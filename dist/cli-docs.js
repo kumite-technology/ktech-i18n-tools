@@ -12,6 +12,16 @@ function parseArgs(argv) {
             i++;
             continue;
         }
+        if (arg === '--system-prompt-file' && next) {
+            args.systemPromptFile = next;
+            i++;
+            continue;
+        }
+        if (arg === '--model' && next) {
+            args.model = next;
+            i++;
+            continue;
+        }
         // Accept all non-option args as files
         if (!arg.startsWith('--')) {
             args.files.push(arg);
@@ -24,7 +34,7 @@ function parseArgs(argv) {
     };
 }
 function printUsage() {
-    console.log(`\nUsage:\n  ktech-i18n-translate-docs <file1.mdx|glob> <file2.mdx|glob> --locales-config <path>\n\nRequired:\n  <file.mdx|glob>         MDX file(s) or glob(s) to translate\n  --locales-config        JSON file with locale array (e.g. [\"fr\",\"de\"])\n\nEnvironment:\n  OPENAI_API_KEY\n  OPENAI_TRANSLATION_PROMPT_ID\n`);
+    console.log(`\nUsage:\n  ktech-i18n-translate-docs <file1.mdx|glob> <file2.mdx|glob> --locales-config <path> [options]\n\nRequired:\n  <file.mdx|glob>         MDX file(s) or glob(s) to translate\n  --locales-config        JSON file with locale array (e.g. ["fr","de"])\n\nOptional:\n  --system-prompt-file    Path to system prompt text file (overrides OPENAI_SYSTEM_PROMPT_FILE)\n  --model                 OpenAI model to use (overrides OPENAI_MODEL, default: gpt-4o)\n\nEnvironment:\n  OPENAI_API_KEY\n  OPENAI_SYSTEM_PROMPT_FILE   Path to system prompt file (unless --system-prompt-file is passed)\n  OPENAI_MODEL                OpenAI model override (default: gpt-4o)\n`);
 }
 async function loadLocales(localesConfigPath) {
     const absolutePath = path.resolve(localesConfigPath);
@@ -46,7 +56,12 @@ async function main() {
         console.error('Locales config must be a non-empty array of locale codes.');
         process.exit(1);
     }
-    await translateDocs({ files: args.files, locales });
+    await translateDocs({
+        files: args.files,
+        locales,
+        systemPromptFile: args.systemPromptFile,
+        model: args.model,
+    });
 }
 main().catch(error => {
     console.error('❌ Translation failed:', error);

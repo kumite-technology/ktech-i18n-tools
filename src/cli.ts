@@ -9,8 +9,8 @@ type CliArgs = {
     outputDir?: string;
     localesConfig?: string;
     chunkSize?: number;
-    promptVersion?: string;
-    promptId?: string;
+    systemPromptFile?: string;
+    model?: string;
 };
 
 function parseArgs(argv: string[]): CliArgs {
@@ -44,14 +44,14 @@ function parseArgs(argv: string[]): CliArgs {
             continue;
         }
 
-        if (arg === '--prompt-version' && next) {
-            parsed.promptVersion = next;
+        if (arg === '--system-prompt-file' && next) {
+            parsed.systemPromptFile = next;
             i++;
             continue;
         }
 
-        if (arg === '--prompt-id' && next) {
-            parsed.promptId = next;
+        if (arg === '--model' && next) {
+            parsed.model = next;
             i++;
             continue;
         }
@@ -71,13 +71,14 @@ Required:
   --locales-config   JSON file with locale map
 
 Optional:
-  --chunk-size       Number of keys per request (default: 100)
-  --prompt-version   Prompt version (default: 9)
-  --prompt-id        Override OPENAI_TRANSLATION_PROMPT_ID
+  --chunk-size           Number of keys per request (default: 100)
+  --system-prompt-file   Path to system prompt text file (overrides OPENAI_SYSTEM_PROMPT_FILE)
+  --model                OpenAI model to use (overrides OPENAI_MODEL, default: gpt-4o)
 
 Environment:
   OPENAI_API_KEY
-  OPENAI_TRANSLATION_PROMPT_ID (unless --prompt-id is passed)
+  OPENAI_SYSTEM_PROMPT_FILE   Path to system prompt file (unless --system-prompt-file is passed)
+  OPENAI_MODEL                OpenAI model override (default: gpt-4o)
 `);
 }
 
@@ -102,8 +103,8 @@ async function main(): Promise<void> {
         outputDir: args.outputDir,
         locales,
         chunkSize: args.chunkSize,
-        promptVersion: args.promptVersion,
-        promptId: args.promptId,
+        systemPromptFile: args.systemPromptFile,
+        model: args.model,
     });
 }
 

@@ -20,9 +20,12 @@ function getTargetPath(filePath, docsRoot, sourceLocale, targetLocale) {
     return path.join(docsRoot, targetLocale, rel);
 }
 export async function translateDocs(options) {
-    const { files, locales, sourceLocale = 'en', docsRoot = 'content/docs', openaiApiKey, promptId, promptVersion, } = options;
+    const { files, locales, sourceLocale = 'en', docsRoot = 'content/docs', openaiApiKey, systemPromptFile = process.env.OPENAI_SYSTEM_PROMPT_FILE, model = process.env.OPENAI_MODEL ?? 'gpt-4o', } = options;
     const apiKey = openaiApiKey || ensureEnv('OPENAI_API_KEY');
-    const usedPromptId = promptId || ensureEnv('OPENAI_TRANSLATION_PROMPT_ID');
+    if (!systemPromptFile) {
+        throw new Error('A system prompt file is required. Pass --system-prompt-file or set OPENAI_SYSTEM_PROMPT_FILE.');
+    }
+    const systemPrompt = await fs.readFile(path.resolve(systemPromptFile), 'utf-8');
     const openai = new OpenAI({ apiKey });
     // Expand glob patterns to file paths
     const expandedFiles = await fg(files, { onlyFiles: true, unique: true });
@@ -42,15 +45,10 @@ export async function translateDocs(options) {
             const targetPath = getTargetPath(absFile, docsRoot, sourceLocale, locale);
             console.log(`🌍 Translating to ${locale} → ${targetPath}`);
             const prompt = `Translate the following MDX documentation from ${sourceLocale} to ${locale}. Preserve all code blocks, frontmatter, and formatting.\n\n---\n${content}\n---`;
-            const openaiPrompt = {
-                id: usedPromptId,
-            };
-            if (promptVersion) {
-                openaiPrompt.version = promptVersion;
-            }
             try {
                 const response = await openai.responses.create({
-                    prompt: openaiPrompt,
+                    model,
+                    instructions: systemPrompt,
                     input: prompt,
                 });
                 let translated = response.output_text?.trim() || '';

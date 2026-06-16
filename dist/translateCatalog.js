@@ -44,11 +44,12 @@ function splitIntoChunks(entries, chunkSize) {
     return chunks;
 }
 export async function translateCatalog(options) {
-    const { sourceFilePath, outputDir, locales, chunkSize = 100, promptId = process.env.OPENAI_TRANSLATION_PROMPT_ID, promptVersion = '9', } = options;
+    const { sourceFilePath, outputDir, locales, chunkSize = 100, systemPromptFile = process.env.OPENAI_SYSTEM_PROMPT_FILE, model = process.env.OPENAI_MODEL ?? 'gpt-4o', } = options;
     const apiKey = ensureEnv('OPENAI_API_KEY');
-    if (!promptId) {
-        throw new Error('OPENAI_TRANSLATION_PROMPT_ID environment variable is not set.');
+    if (!systemPromptFile) {
+        throw new Error('A system prompt file is required. Pass --system-prompt-file or set OPENAI_SYSTEM_PROMPT_FILE.');
     }
+    const systemPrompt = await fs.readFile(path.resolve(systemPromptFile), 'utf-8');
     const openai = new OpenAI({ apiKey });
     const sourceAbsolutePath = path.resolve(sourceFilePath);
     const outputAbsoluteDir = path.resolve(outputDir);
@@ -92,10 +93,8 @@ export async function translateCatalog(options) {
             const chunk = translationChunks[index];
             console.log(`  📚 Translating chunk ${index + 1}/${translationChunks.length}`);
             const openaiResponse = await openai.responses.create({
-                prompt: {
-                    id: promptId,
-                    version: promptVersion,
-                },
+                model,
+                instructions: systemPrompt,
                 input: `translate to ${languageName}:\n${JSON.stringify(chunk)}`,
             });
             let translatedChunk;
