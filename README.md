@@ -7,6 +7,7 @@ Isolated translation CLI package intended to be moved into its own private repos
 - Reads source messages from a base locale file (usually `en.json`)
 - Translates missing keys for configured locales using OpenAI Responses API
 - Preserves existing translated keys
+- Retries a chunk up to 3 times when the request fails or the response can't be parsed; keys that still fail are left out (never saved as the English source), so the next run translates them again
 - Removes obsolete keys that no longer exist in source
 - Stores output in `{ "key": { "defaultMessage": "..." } }` format
 
