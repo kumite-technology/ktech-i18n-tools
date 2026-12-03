@@ -22,6 +22,7 @@ function ensureEnv(name) {
     }
     return value;
 }
+const MAX_ATTEMPTS = 3;
 function parseResponse(outputText) {
     const cleaned = outputText
         .replace(/```json\s*([\s\S]*?)```/g, '$1')
@@ -54,6 +55,7 @@ export async function translateCatalog(options) {
     const sourceAbsolutePath = path.resolve(sourceFilePath);
     const outputAbsoluteDir = path.resolve(outputDir);
     const sourceTranslations = await readJson(sourceAbsolutePath);
+    let untranslatedCount = 0;
     for (const [languageCode, localeDef] of Object.entries(locales)) {
         const languageName = typeof localeDef === 'string' ? localeDef : localeDef.name;
         const outputFilePath = path.join(outputAbsoluteDir, `${languageCode}.json`);
@@ -92,18 +94,14 @@ export async function translateCatalog(options) {
         for (let index = 0; index < translationChunks.length; index++) {
             const chunk = translationChunks[index];
             console.log(`  📚 Translating chunk ${index + 1}/${translationChunks.length}`);
-            const openaiResponse = await openai.responses.create({
-                model,
-                instructions: systemPrompt,
-                input: `translate to ${languageName}:\n${JSON.stringify(chunk)}`,
-            });
-            let translatedChunk;
-            try {
-                translatedChunk = parseResponse(openaiResponse.output_text);
-            }
-            catch (error) {
-                console.error('💥 Failed to parse translation response, falling back to source values.', error);
-                translatedChunk = Object.fromEntries(Object.entries(chunk).map(([key, value]) => [key, value.defaultMessage]));
+            const translatedChunk = await translateChunk(chunk, languageName);
+            // Keys that failed are left out of the output file, so the next run translates
+            // them again. Writing the English source instead would hide them for good,
+            // because only missing keys are translated.
+            const skippedKeys = Object.keys(chunk).filter(key => !(key in translatedChunk));
+            if (skippedKeys.length > 0) {
+                console.warn(`  ⚠️ ${skippedKeys.length} keys not translated, they will be retried on the next run: ${skippedKeys.join(', ')}`);
+                untranslatedCount += skippedKeys.length;
             }
             for (const [key, translatedText] of Object.entries(translatedChunk)) {
                 outputTranslations[key] = { defaultMessage: translatedText };
@@ -112,5 +110,35 @@ export async function translateCatalog(options) {
         await writeJson(outputFilePath, outputTranslations);
         console.log(`💾 Saved ${languageCode}.json to ${outputFilePath}`);
     }
+    if (untranslatedCount > 0) {
+        console.warn(`⚠️ ${untranslatedCount} keys were not translated. Run the translation again to retry them.`);
+    }
+    async function translateChunk(chunk, languageName) {
+        for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+            try {
+                const openaiResponse = await openai.responses.create({
+                    model,
+                    instructions: systemPrompt,
+                    input: `translate to ${languageName}:\n${JSON.stringify(chunk)}`,
+                });
+                return pickValidTranslations(chunk, parseResponse(openaiResponse.output_text));
+            }
+            catch (error) {
+                console.error(`  💥 Translation request failed or returned invalid JSON (attempt ${attempt}/${MAX_ATTEMPTS}).`, error);
+            }
+        }
+        return {};
+    }
+}
+// Accepts only keys that were requested, with a non-empty string value. The model sometimes
+// returns `{ "defaultMessage": "…" }` objects or extra keys, which would corrupt the locale file.
+function pickValidTranslations(chunk, translated) {
+    const valid = {};
+    for (const [key, value] of Object.entries(translated)) {
+        if (key in chunk && typeof value === 'string' && value.trim() !== '') {
+            valid[key] = value;
+        }
+    }
+    return valid;
 }
 //# sourceMappingURL=translateCatalog.js.map
